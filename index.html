@@ -64,6 +64,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;paddin
 .btn{min-height:44px;padding:0 14px;font-size:11px;background:linear-gradient(180deg,var(--gold),var(--gold2));color:#2a1604;border:3px solid var(--line);box-shadow:inset -3px -3px 0 #0003,inset 3px 3px 0 #fff6}
 .btn.alt{background:var(--stone2);color:var(--ink);box-shadow:inset -3px -3px 0 #0005,inset 3px 3px 0 #fff2}
 .btn:disabled{opacity:.35}
+.eb{padding:0 8px;font-size:9px;color:#ffb0b0}
 .cur{display:inline-block;animation:bob .8s steps(2) infinite}
 @keyframes bob{50%{transform:translateX(4px)}}
 /* stats */
@@ -190,7 +191,7 @@ const fresh=()=>({stage:'dice',p:[0,1].map(i=>({name:'Jugador '+(i+1),life:20,te
 let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.p)S=fresh();
 const NET={mode:'local',seat:null,peer:null,conn:null,code:'',st:'',err:''};
-const UI={ll:[null,null],zoom:[0,0],menu:[null,null],tab:['g','g'],q:['',''],dl:[0,0],dlt:[0,0],rolling:[0,0],rn:[0,0],conf:[0,0]};
+const UI={et:[0,0],ett:[0,0],ll:[null,null],zoom:[0,0],menu:[null,null],tab:['g','g'],q:['',''],dl:[0,0],dlt:[0,0],rolling:[0,0],rn:[0,0],conf:[0,0]};
 const save=()=>{if(NET.mode==='guest')return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const H=[document.getElementById('h0'),document.getElementById('h1')];
@@ -206,7 +207,7 @@ function quest(i){
  const me=S.active===i,step=S.ph,ph=PH[step],rival=esc(S.p[S.active].name);
  const pips=PH.map((_,k)=>`<i class="${k<step?'d':k===step?'c':''}"></i>`).join('');
  const head=me?`<span class="qn px">${ph.n}</span><span class="qs px">${ph.s}</span>`:`<span class="qn px">Turno de ${rival}</span><span class="qs px">${ph.s} · ${ph.n}</span>`;
- const foot=me?`<button class="btn alt px" data-a="back" ${step===0?'disabled':''} aria-label="Fase anterior">◀</button><div class="pips">${pips}</div><button class="btn px" data-a="next">${step===11?'Fin turno':'Sigue'} <span class="cur">▶</span></button>`
+ const foot=me?`<button class="btn alt px" data-a="back" ${step===0?'disabled':''} aria-label="Fase anterior">◀</button><div class="pips">${pips}</div>${step<11?endBtn(i):''}<button class="btn px" data-a="next">${step===11?'Fin turno':'Sigue'} <span class="cur">▶</span></button>`
   :`<div class="pips">${pips}</div><span class="qs">El jugador activo avanza</span>`;
  return `<div class="quest" ${me?'data-a="next" data-soft="1"':''}><div class="qh">${head}</div><div class="qb" data-a="zoom">${txt(step,me)}${me&&step!==11?'<div class="note">Tienes prioridad primero; luego tu rival. Avanza cuando ambos pasen.</div>':''}</div><div class="qf">${foot}</div></div>`}
 function stats(i){const p=S.p[i];
@@ -254,9 +255,10 @@ function menu(i){const t=UI.tab[i];
   <button class="btn px" data-a="new">${UI.conf[i]?'¿Seguro? Toca de nuevo':'Nueva partida'}</button></div>`;
  return `<div class="menu"><div class="hd"><span class="qn px" style="flex:1">Grimorio</span><button class="ib px" data-a="menu" aria-label="Cerrar">X</button></div>
  <div class="tabs"><button class="px ${t==='g'?'on':''}" data-a="tab" data-v="g">Glosario</button><button class="px ${t==='r'?'on':''}" data-a="tab" data-v="r">Reglas</button><button class="px ${t==='p'?'on':''}" data-a="tab" data-v="p">Partida</button></div>${t==='g'?'<div style="display:grid;grid-template-rows:auto minmax(0,1fr);gap:8px;min-height:0">'+body+'</div>':body.replace('<div></div>','')}</div>`}
+function endBtn(i){return `<button class="btn alt px eb" data-a="endturn" aria-label="Terminar turno">${UI.et[i]?'¿Seguro?':'Fin turno'}</button>`}
 function zoom(i){const me=S.active===i,ph=PH[S.ph];
  return `<div class="ov zm" data-a="zoom"><div class="card zc"><h2>${me?ph.n:'Turno de '+esc(S.p[S.active].name)}</h2><span class="qs px">${ph.s}${me?'':' · '+ph.n}</span><div class="zb">${txt(S.ph,me)}</div>
- <div class="row">${me?`<button class="btn alt px" data-a="back" ${S.ph===0?'disabled':''}>◀</button><button class="btn px" data-a="next">${S.ph===11?'Fin turno':'Sigue'} ▶</button>`:''}<button class="btn alt px" data-a="zoom">Cerrar</button></div></div></div>`}
+ <div class="row">${me?`<button class="btn alt px" data-a="back" ${S.ph===0?'disabled':''}>◀</button>${S.ph<11?endBtn(i):''}<button class="btn px" data-a="next">${S.ph===11?'Fin turno':'Sigue'} ▶</button>`:''}<button class="btn alt px" data-a="zoom">Cerrar</button></div></div></div>`}
 function glist(i){const q=UI.q[i].trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
  const f=GL.filter(g=>!q||(g.t+' '+g.d).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').includes(q));
  return f.length?f.map(g=>`<details class="g gd"${q&&f.length<=3?' open':''}><summary>${esc(g.t)}</summary><p>${esc(g.d)}</p></details>`).join(''):'<div class="empty">Nada en el grimorio con ese nombre.</div>'}
@@ -287,11 +289,14 @@ function setPhase(n){const a=S.p[S.active];
  S.ph=n}
 function endTurn(){S.active=1-S.active;S.turn++;S.tn[S.active]++;S.ph=0;S.rev=false}
 function checkLife(){for(const i of [0,1])if(S.p[i].life<=0&&S.stage==='play'){S.stage='over';S.winner=1-i;S.why=S.p[i].name+' llegó a 0 de vida.'}}
-const LOCAL=['zoom','menu','tab','fs','roll','new','lobby'];
+const LOCAL=['endturn','zoom','menu','tab','fs','roll','new','lobby'];
 function act(a,i,v){
  if(!LOCAL.includes(a))return dispatch(a,i,v);
  const p=S.p[i];
  switch(a){
+ case 'endturn':if(S.stage!=='play'||S.active!==i)return;clearTimeout(UI.ett[i]);
+  if(!UI.et[i]){UI.et[i]=1;UI.ett[i]=setTimeout(()=>{UI.et[i]=0;render()},3000);break}
+  UI.et[i]=0;return dispatch('finish',i);
  case 'zoom':UI.zoom[i]=UI.zoom[i]?0:1;break;
  case 'menu':UI.menu[i]=!UI.menu[i];UI.conf[i]=0;break;
  case 'tab':UI.tab[i]=v;UI.conf[i]=0;break;
@@ -311,6 +316,7 @@ function apply(a,i,v){const p=S.p[i];
  case 'tes':p.tes=Math.max(0,p.tes+ +v);break;
  case 'ficha':p.ficha=0;break;
  case 'next':if(S.stage!=='play'||S.active!==i)return false;if(S.ph===11)endTurn();else setPhase(S.ph+1);break;
+ case 'finish':if(S.stage!=='play'||S.active!==i)return false;while(S.ph<11)setPhase(S.ph+1);endTurn();break;
  case 'back':if(S.stage!=='play'||S.active!==i||S.ph===0)return false;setPhase(S.ph-1);break;
  case 'setroll':{if(S.stage!=='dice'||p.roll!=null)return false;const n=Math.max(1,Math.min(20,Math.round(+v)||1));p.roll=n;const o=S.p[1-i];
   if(o.roll!=null){if(o.roll===n)p.roll=o.roll=null;else S.stage='choose'}break}
