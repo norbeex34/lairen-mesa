@@ -396,6 +396,16 @@ document.getElementById('lobby').addEventListener('click',e=>{const b=e.target.c
  if(l==='cancel'){leave();lobby('home')}
  if(l==='copy'){try{navigator.clipboard.writeText(joinURL()).then(()=>{b.textContent='¡Copiado!'},()=>{b.textContent=joinURL()})}catch(e){b.textContent=joinURL()}}});
 document.getElementById('lobby').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='lc')document.querySelector('[data-l=join]').click();if(e.key==='Enter'&&e.target.id==='hc')document.querySelector('[data-l=host]').click()});
+/* pantalla siempre encendida + reconexión al volver */
+let WL=null;
+async function wake(){try{if('wakeLock' in navigator&&!WL&&document.visibilityState==='visible'){WL=await navigator.wakeLock.request('screen');WL.addEventListener('release',()=>{WL=null})}}catch(e){WL=null}}
+document.addEventListener('pointerdown',wake,{passive:true});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;wake();
+ if(NET.mode==='local'||!NET.peer)return;
+ if(NET.peer.destroyed){const c=NET.code;try{NET.peer=null}catch(e){}if(NET.mode==='host')host(c);else{NET.mode='local';join(c)}return}
+ if(NET.peer.disconnected){try{NET.peer.reconnect()}catch(e){}}
+ if(NET.mode==='guest'&&!(NET.conn&&NET.conn.open)){clearTimeout(NET.rt);NET.rt=setTimeout(rejoin,300)}});
+document.addEventListener('fullscreenchange',wake);
 render();
 {const m=/^#sala-([A-Z0-9]{4,8})$/i.exec(location.hash);if(m){history.replaceState(null,'',location.pathname+location.search);join(m[1].toUpperCase())}else lobby('home')}
 }
