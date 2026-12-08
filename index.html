@@ -131,6 +131,7 @@ body.net.s0 #h1,body.net.s1 #h0{display:none}body.net .mid.up .mq{transform:none
 #lobby input{width:100%;font:22px "Press Start 2P";text-align:center;text-transform:uppercase;padding:12px;background:#0a0614;color:var(--gold);border:3px solid var(--gold2);outline:none}
 #lobby .btn{width:100%}
 #lobby .err{color:#ff8a8a}
+#qr{padding:10px;background:#f7efd9;border:3px solid var(--line);box-shadow:0 0 0 3px var(--gold2);line-height:0}#qr img,#qr canvas{width:min(46vw,190px);height:auto;image-rendering:pixelated}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -337,16 +338,20 @@ const room=()=>{try{const r=JSON.parse(localStorage.getItem(RK));return r&&Date.
 const keepRoom=role=>{try{localStorage.setItem(RK,JSON.stringify({code:NET.code,role,t:Date.now()}))}catch(e){}};
 const dropRoom=()=>{try{localStorage.removeItem(RK)}catch(e){}};
 function loadPeer(){return window.Peer?Promise.resolve():new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js';sc.onload=ok;sc.onerror=()=>ko(new Error('No se pudo cargar la conexión.'));document.head.appendChild(sc)})}
+const joinURL=()=>location.origin+location.pathname+'#sala-'+NET.code;
+function loadQR(){return window.QRCode?Promise.resolve():new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';sc.onload=ok;sc.onerror=ko;document.head.appendChild(sc)})}
 function lobby(view){const L=document.getElementById('lobby'),c=document.getElementById('lob');
  if(!view){L.hidden=true;return}L.hidden=false;const err=NET.err?`<p class="err">${esc(NET.err)}</p>`:'';
  const rm=room();
  if(view==='home')c.innerHTML=`<h2>Lairen · Mesa de duelo</h2>${rm?`<button class="btn px" data-l="resume">Volver a la sala ${esc(rm.code)}</button><p style="font-size:15px;color:var(--dim)">Se cerró la app: la partida sigue guardada.</p>`:''}<p>¿Cómo van a jugar?</p>
   <button class="btn ${rm?'alt ':''}px" data-l="local">Un celular / tablet</button>
   <p style="font-size:15px;color:var(--dim)">o un celular por jugador:</p>
-  <button class="btn alt px" data-l="host">Crear sala</button>
+  <button class="btn alt px" data-l="host">Crear sala (solo uno)</button>
+  <p style="font-size:15px;color:var(--dim)">El otro escanea el QR, o escribe el código del que creó la sala:</p>
   <input id="lc" maxlength="4" placeholder="CÓDIGO" autocomplete="off" aria-label="Código de sala">
   <button class="btn alt px" data-l="join">Unirse</button>${err}`;
- if(view==='wait')c.innerHTML=`<h2>Sala creada</h2><p>Tu rival toca <b>Unirse</b> y escribe:</p><div class="code">${esc(NET.code)}</div><p>${esc(NET.st)}</p>${err}<button class="btn alt px" data-l="cancel">Cancelar</button>`;
+ if(view==='wait'){c.innerHTML=`<h2>Sala creada</h2><p>Tu rival escanea este QR con la cámara:</p><div id="qr"></div><p>o toca <b>Unirse</b> y escribe:</p><div class="code">${esc(NET.code)}</div><p>${esc(NET.st)}</p>${err}<button class="btn alt px" data-l="copy">Copiar link</button><button class="btn alt px" data-l="cancel">Cancelar</button>`;
+  const q=document.getElementById('qr');loadQR().then(()=>{if(q.isConnected&&!q.firstChild)new QRCode(q,{text:joinURL(),width:190,height:190,colorDark:'#120c22',colorLight:'#f7efd9',correctLevel:QRCode.CorrectLevel.M})}).catch(()=>{q.remove()})}
  if(view==='joining')c.innerHTML=`<h2>Conectando…</h2><p>Sala <b>${esc(NET.code)}</b></p><p>${esc(NET.st)}</p>${err}<button class="btn alt px" data-l="cancel">Cancelar</button>`}
 function setMode(m,seat){NET.mode=m;NET.seat=seat;document.body.classList.toggle('net',m!=='local');document.body.classList.toggle('s0',seat===0);document.body.classList.toggle('s1',seat===1);UI.zoom=[0,0];UI.menu=[null,null];render()}
 function leave(){dropRoom();NET.tries=0;try{NET.conn&&NET.conn.close()}catch(e){}try{NET.peer&&NET.peer.destroy()}catch(e){}NET.peer=NET.conn=null;NET.err='';clearTimeout(NET.rt);
@@ -385,10 +390,11 @@ document.getElementById('lobby').addEventListener('click',e=>{const b=e.target.c
  if(l==='host')host();
  if(l==='resume'){const rm=room();if(rm){if(rm.role==='host')host(rm.code);else join(rm.code)}}
  if(l==='join'){const v=(document.getElementById('lc').value||'').toUpperCase().replace(/[^A-Z]/g,'');if(v.length!==4){NET.err='El código tiene 4 letras.';lobby('home');return}join(v)}
- if(l==='cancel'){leave();lobby('home')}});
+ if(l==='cancel'){leave();lobby('home')}
+ if(l==='copy'){try{navigator.clipboard.writeText(joinURL()).then(()=>{b.textContent='¡Copiado!'},()=>{b.textContent=joinURL()})}catch(e){b.textContent=joinURL()}}});
 document.getElementById('lobby').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='lc')document.querySelector('[data-l=join]').click()});
 render();
-lobby('home');
+{const m=/^#sala-([A-Z]{4})$/i.exec(location.hash);if(m){history.replaceState(null,'',location.pathname+location.search);join(m[1].toUpperCase())}else lobby('home')}
 }
 </script>
 </body>
