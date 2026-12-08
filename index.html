@@ -332,12 +332,16 @@ document.addEventListener('input',e=>{const el=e.target,h=el.closest('.half');if
 document.addEventListener('change',e=>{const el=e.target,h=el.closest&&el.closest('.half');if(h&&el.dataset.a==='name'&&NET.mode==='guest')dispatch('name',+h.id.slice(1),el.value)});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.a==='name')e.target.blur()});
 /* ---------- sala en línea (PeerJS) ---------- */
-const PFX='lairen-mesa-sala-';
+const PFX='lairen-mesa-sala-',RK='lairen-sala';
+const room=()=>{try{const r=JSON.parse(localStorage.getItem(RK));return r&&Date.now()-r.t<12*3600e3?r:null}catch(e){return null}};
+const keepRoom=role=>{try{localStorage.setItem(RK,JSON.stringify({code:NET.code,role,t:Date.now()}))}catch(e){}};
+const dropRoom=()=>{try{localStorage.removeItem(RK)}catch(e){}};
 function loadPeer(){return window.Peer?Promise.resolve():new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js';sc.onload=ok;sc.onerror=()=>ko(new Error('No se pudo cargar la conexión.'));document.head.appendChild(sc)})}
 function lobby(view){const L=document.getElementById('lobby'),c=document.getElementById('lob');
  if(!view){L.hidden=true;return}L.hidden=false;const err=NET.err?`<p class="err">${esc(NET.err)}</p>`:'';
- if(view==='home')c.innerHTML=`<h2>Lairen · Mesa de duelo</h2><p>¿Cómo van a jugar?</p>
-  <button class="btn px" data-l="local">Un celular / tablet</button>
+ const rm=room();
+ if(view==='home')c.innerHTML=`<h2>Lairen · Mesa de duelo</h2>${rm?`<button class="btn px" data-l="resume">Volver a la sala ${esc(rm.code)}</button><p style="font-size:15px;color:var(--dim)">Se cerró la app: la partida sigue guardada.</p>`:''}<p>¿Cómo van a jugar?</p>
+  <button class="btn ${rm?'alt ':''}px" data-l="local">Un celular / tablet</button>
   <p style="font-size:15px;color:var(--dim)">o un celular por jugador:</p>
   <button class="btn alt px" data-l="host">Crear sala</button>
   <input id="lc" maxlength="4" placeholder="CÓDIGO" autocomplete="off" aria-label="Código de sala">
@@ -345,22 +349,25 @@ function lobby(view){const L=document.getElementById('lobby'),c=document.getElem
  if(view==='wait')c.innerHTML=`<h2>Sala creada</h2><p>Tu rival toca <b>Unirse</b> y escribe:</p><div class="code">${esc(NET.code)}</div><p>${esc(NET.st)}</p>${err}<button class="btn alt px" data-l="cancel">Cancelar</button>`;
  if(view==='joining')c.innerHTML=`<h2>Conectando…</h2><p>Sala <b>${esc(NET.code)}</b></p><p>${esc(NET.st)}</p>${err}<button class="btn alt px" data-l="cancel">Cancelar</button>`}
 function setMode(m,seat){NET.mode=m;NET.seat=seat;document.body.classList.toggle('net',m!=='local');document.body.classList.toggle('s0',seat===0);document.body.classList.toggle('s1',seat===1);UI.zoom=[0,0];UI.menu=[null,null];render()}
-function leave(){try{NET.conn&&NET.conn.close()}catch(e){}try{NET.peer&&NET.peer.destroy()}catch(e){}NET.peer=NET.conn=null;NET.err='';clearTimeout(NET.rt);
+function leave(){dropRoom();NET.tries=0;try{NET.conn&&NET.conn.close()}catch(e){}try{NET.peer&&NET.peer.destroy()}catch(e){}NET.peer=NET.conn=null;NET.err='';clearTimeout(NET.rt);
  if(NET.mode==='guest'){try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}if(!S||!S.p)S=fresh()}setMode('local',null)}
-function wire(c){NET.conn=c;
- c.on('data',d=>{if(!d||typeof d!=='object')return;
+function wire(c){NET.conn=c;c.last=Date.now();
+ c.on('data',d=>{c.last=Date.now();if(!d||typeof d!=='object'||d.t==='ping')return;
   if(NET.mode==='host'&&d.t==='act'&&typeof d.a==='string'&&!LOCAL.includes(d.a)){if(apply(d.a,1,d.v)!==false)render()}
   if(NET.mode==='guest'&&d.t==='state'&&d.s&&Array.isArray(d.s.p)){S=d.s;render()}});
  c.on('close',()=>{if(NET.conn===c){NET.conn=null;render();if(NET.mode==='guest')NET.rt=setTimeout(rejoin,2500)}});
  c.on('error',()=>{})}
-async function host(){NET.err='';NET.code=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random()*24)]).join('');NET.st='Preparando la sala…';lobby('wait');
+async function host(resume){NET.err='';NET.code=resume||Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random()*24)]).join('');NET.st='Preparando la sala…';
+ if(resume){if(NET.mode!=='host')setMode('host',0);lobby(null)}else lobby('wait');
  try{await loadPeer()}catch(e){NET.err=e.message;lobby('home');return}
  const pr=new Peer(PFX+NET.code);NET.peer=pr;
- pr.on('open',()=>{NET.st='Esperando a tu rival…';if(!document.getElementById('lobby').hidden)lobby('wait')});
+ pr.on('open',()=>{NET.tries=0;keepRoom('host');NET.st='Esperando a tu rival…';if(!document.getElementById('lobby').hidden)lobby('wait')});
  pr.on('connection',c=>{if(NET.conn&&NET.conn.open){try{NET.conn.close()}catch(e){}}
   c.on('open',()=>{const first=NET.mode!=='host';wire(c);if(first){const nm=S.p[0].name;S=fresh();S.p[0].name=nm;S.p[1].name='Jugador 2';UI.ll=[null,null];setMode('host',0);lobby(null)}else render()})});
  pr.on('disconnected',()=>{try{pr.reconnect()}catch(e){}});
- pr.on('error',e=>{if(e.type==='unavailable-id'){try{pr.destroy()}catch(x){}host();return}if(NET.mode==='local'){NET.err='No se pudo conectar ('+e.type+'). Revisa internet; si estás dentro de Claude, abre la versión web.';lobby('home')}})}
+ pr.on('error',e=>{if(e.type==='unavailable-id'){try{pr.destroy()}catch(x){}
+  if(resume){if((NET.tries=(NET.tries||0)+1)<25){NET.rt=setTimeout(()=>host(resume),3000);return}leave();NET.err='No se pudo reabrir la sala. Crea una nueva.';lobby('home');return}host();return}
+  if(resume&&NET.mode==='host'){NET.rt=setTimeout(()=>{try{pr.destroy()}catch(x){}host(resume)},4000);return}if(NET.mode==='local'){NET.err='No se pudo conectar ('+e.type+'). Revisa internet; si estás dentro de Claude, abre la versión web.';lobby('home')}})}
 async function join(code){NET.err='';NET.code=code;NET.st='Buscando la sala…';lobby('joining');
  try{await loadPeer()}catch(e){NET.err=e.message;lobby('home');return}
  const pr=new Peer();NET.peer=pr;
@@ -368,11 +375,15 @@ async function join(code){NET.err='';NET.code=code;NET.st='Buscando la sala…';
  pr.on('disconnected',()=>{try{pr.reconnect()}catch(e){}});
  pr.on('error',e=>{if(e.type==='peer-unavailable'){if(NET.mode==='guest'){NET.rt=setTimeout(rejoin,3000);return}NET.err='No existe la sala '+NET.code+'. Revisa el código.';try{pr.destroy()}catch(x){}NET.peer=null;lobby('home');return}
   if(NET.mode==='local'){NET.err='No se pudo conectar ('+e.type+'). Revisa internet; si estás dentro de Claude, abre la versión web.';lobby('home')}})}
-function connect(){const c=NET.peer.connect(PFX+NET.code,{reliable:true});c.on('open',()=>{wire(c);if(NET.mode!=='guest'){setMode('guest',1);lobby(null)}else render()})}
+function connect(){const c=NET.peer.connect(PFX+NET.code,{reliable:true});c.on('open',()=>{wire(c);keepRoom('guest');if(NET.mode!=='guest'){setMode('guest',1);lobby(null)}else render()})}
+setInterval(()=>{const c=NET.conn;if(!c)return;
+ if(Date.now()-c.last>7000){NET.conn=null;try{c.close()}catch(e){}render();if(NET.mode==='guest'){clearTimeout(NET.rt);NET.rt=setTimeout(rejoin,500)}return}
+ try{c.open&&c.send({t:'ping'})}catch(e){}},2000);
 function rejoin(){if(NET.mode!=='guest'||!NET.peer||(NET.conn&&NET.conn.open))return;try{connect()}catch(e){}NET.rt=setTimeout(rejoin,4000)}
 document.getElementById('lobby').addEventListener('click',e=>{const b=e.target.closest('[data-l]');if(!b)return;const l=b.dataset.l;
  if(l==='local'){NET.err='';lobby(null);render()}
  if(l==='host')host();
+ if(l==='resume'){const rm=room();if(rm){if(rm.role==='host')host(rm.code);else join(rm.code)}}
  if(l==='join'){const v=(document.getElementById('lc').value||'').toUpperCase().replace(/[^A-Z]/g,'');if(v.length!==4){NET.err='El código tiene 4 letras.';lobby('home');return}join(v)}
  if(l==='cancel'){leave();lobby('home')}});
 document.getElementById('lobby').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='lc')document.querySelector('[data-l=join]').click()});
