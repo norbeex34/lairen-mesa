@@ -368,14 +368,16 @@ async function host(resume,pick){NET.err='';NET.code=resume||pick||Array.from({l
  if(resume){if(NET.mode!=='host')setMode('host',0);lobby(null)}else lobby('wait');
  try{await loadPeer()}catch(e){NET.err=e.message;lobby('home');return}
  const pr=new Peer(PFX+NET.code);NET.peer=pr;
- pr.on('open',()=>{NET.tries=0;keepRoom('host');NET.st='Esperando a tu rival…';if(!document.getElementById('lobby').hidden)lobby('wait')});
+ pr.on('open',()=>{NET.tries=0;NET.nt=0;keepRoom('host');NET.st='Esperando a tu rival…';if(!document.getElementById('lobby').hidden)lobby('wait')});
  pr.on('connection',c=>{if(NET.conn&&NET.conn.open){try{NET.conn.close()}catch(e){}}
   c.on('open',()=>{const first=NET.mode!=='host';wire(c);if(first){const nm=S.p[0].name;S=fresh();S.p[0].name=nm;S.p[1].name='Jugador 2';UI.ll=[null,null];setMode('host',0);lobby(null)}else render()})});
  pr.on('disconnected',()=>{try{pr.reconnect()}catch(e){}});
  pr.on('error',e=>{if(e.type==='unavailable-id'){try{pr.destroy()}catch(x){}
   if(resume){if((NET.tries=(NET.tries||0)+1)<25){NET.rt=setTimeout(()=>host(resume),3000);return}leave();NET.err='No se pudo reabrir la sala. Crea una nueva.';lobby('home');return}
   if(pick){NET.peer=null;NET.err='El código '+pick+' ya está en uso. Elige otro.';lobby('home');return}host();return}
-  if(resume&&NET.mode==='host'){NET.rt=setTimeout(()=>{try{pr.destroy()}catch(x){}host(resume)},4000);return}if(NET.mode==='local'){NET.err='No se pudo conectar ('+e.type+'). Revisa internet; si estás dentro de Claude, abre la versión web.';lobby('home')}})}
+  if(resume&&NET.mode==='host'){NET.rt=setTimeout(()=>{try{pr.destroy()}catch(x){}host(resume)},4000);return}
+  if(/network|server-error|socket-error|socket-closed/.test(e.type)&&NET.mode==='local'&&(NET.nt=(NET.nt||0)+1)<=3){const c=NET.code;try{pr.destroy()}catch(x){}NET.peer=null;NET.st='Sin señal del servidor, reintentando ('+NET.nt+'/3)…';lobby('wait');NET.rt=setTimeout(()=>host(null,c),2500);return}
+  NET.nt=0;if(NET.mode==='local'){NET.err='No se pudo conectar ('+e.type+'). Revisa internet; si estás dentro de Claude, abre la versión web.';lobby('home')}})}
 async function join(code){NET.err='';NET.code=code;NET.st='Buscando la sala…';lobby('joining');
  try{await loadPeer()}catch(e){NET.err=e.message;lobby('home');return}
  const pr=new Peer();NET.peer=pr;
